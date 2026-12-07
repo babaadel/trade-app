@@ -1040,28 +1040,13 @@ function openSettings(){
     + '<label class="chk" for="setAlt"><input type="checkbox" id="setAlt"' + (state.alt ? ' checked' : '') + '><span>أظهر القيمة بالعملة الأخرى تحت الأسعار والمبالغ</span></label><p class="hint" style="margin-top:-4px">الأوقية الجديدة = 10 أوقيات قديمة.</p>'
     + '<div class="two"><label class="f" for="setLate"><span>الدين المتأخر بعد (أيام)</span><input id="setLate" type="text" inputmode="numeric" value="' + state.lateDays + '"></label>'
     + '<label class="f" for="setExp"><span>تنبيه الصلاحية قبل (أيام)</span><input id="setExp" type="text" inputmode="numeric" value="' + state.expDays + '"></label></div><p class="hint">اكتب 0 في «الدين المتأخر» لإيقاف تنبيه الديون المتأخرة.</p>'
-    + '<h4>نسخة احتياطية</h4><p class="hint">انسخ النص واحفظه في مكان آمن. للاستعادة الصق النص هنا ثم اضغط «استعادة».</p>'
-    + '<textarea id="bk" rows="5" spellcheck="false" dir="ltr" aria-label="النسخة الاحتياطية"></textarea><p class="err" id="bkErr" role="alert"></p>'
-    + '<div class="acts"><button type="button" class="btn primary" id="bkCopy">نسخ</button><button type="button" class="btn ghost" id="bkRestore">استعادة من النص</button></div>'
     + '<div class="acts"><button type="button" class="btn danger-o" id="wipe">مسح كل البيانات</button><button type="button" class="btn ghost" id="setDone">تم</button></div>');
-  $('#bk').value = JSON.stringify(state); acctWire();
+  acctWire();
   $('#setAlt').onchange = e => { if (!guard()) { e.target.checked = state.alt; return; } state.alt = e.target.checked; commit(); render(); };
   $('#setLate').onchange = e => { const n = parseNum(e.target.value); if (!(n >= 0 && n <= 365) || !guard()) return; state.lateDays = Math.round(n); commit(); render(); };
   $('#setShop').onchange = e => { if (!guard()) return; state.shop = e.target.value.trim().slice(0, 40); commit(); render(); };
   $('#setExp').onchange = e => { const n = parseNum(e.target.value); if (!(n >= 1 && n <= 365) || !guard()) return; state.expDays = Math.round(n); commit(); render(); };
   $('#setDone').onclick = () => closeSheet();
-  $('#bkCopy').onclick = async () => {
-    const t = $('#bk'); t.value = JSON.stringify(state);
-    try { await navigator.clipboard.writeText(t.value); toast('تم نسخ النسخة الاحتياطية'); }
-    catch (e) { t.select(); try { document.execCommand('copy'); toast('تم النسخ'); } catch (e2) { toast('حدّد النص وانسخه يدوياً'); } }
-  };
-  $('#bkRestore').onclick = async () => {
-    let o; try { o = JSON.parse($('#bk').value); } catch (e) { o = null; }
-    if (!o || !Array.isArray(o.products) || !Array.isArray(o.tx)) { $('#bkErr').textContent = 'النص غير صالح. الصق نسخة احتياطية كاملة.'; return; }
-    if (!await ask('استعادة النسخة', 'ستحل هذه النسخة محل كل البيانات الحالية.', 'استعادة', true)) return;
-    if (!guard()) return;
-    state = normalize(o); state.sample = false; ui.cart = []; ui.sell = newSell(); ui.buy = newBuy(); commit(); toast('تمت الاستعادة'); render();
-  };
   $('#wipe').onclick = () => startFresh('مسح كل البيانات', 'سيُحذف كل شيء: المنتجات والمبيعات والمشتريات والديون. لا يمكن التراجع.', 'مسح الكل');
 }
 async function startFresh(title, text, ok){
