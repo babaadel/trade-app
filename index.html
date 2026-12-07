@@ -1642,6 +1642,6 @@ setInterval(() => { if (!document.hidden && cloudIn()) fbSync(); }, 90000);
 
 boot();
 </script>
-<script>if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.t === 'updated' && typeof toast === 'function') toast('تم تحديث التطبيق. أغلقه وافتحه من جديد لتظهر النسخة الجديدة'); }); window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });</script>
+<script>if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor) { navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.t === 'updated' && typeof toast === 'function') toast('تم تحديث التطبيق. أغلقه وافتحه من جديد لتظهر النسخة الجديدة'); }); window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); }); }</script>
 </body>
 </html>

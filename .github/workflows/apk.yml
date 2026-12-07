@@ -1,0 +1,71 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - index.html
+      - firebase-config.js
+      - manifest.json
+      - icon-*.png
+      - apk-assets/**
+      - .github/workflows/apk.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Collect the web app
+        run: |
+          mkdir www
+          cp index.html manifest.json firebase-config.js icon-192.png icon-512.png www/
+
+      - name: Create the Android project (Capacitor)
+        env:
+          CI: "true"
+        run: |
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          npx cap init Trade com.babaadel.trade --web-dir www
+          npx cap add android
+          cp -r apk-assets/res/. android/app/src/main/res/
+          sed -i 's|<string name="app_name">.*</string>|<string name="app_name">إدارة التجارة</string>|; s|<string name="title_activity_main">.*</string>|<string name="title_activity_main">إدارة التجارة</string>|' android/app/src/main/res/values/strings.xml
+          sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />|' android/app/src/main/AndroidManifest.xml
+          grep -n "CAMERA" android/app/src/main/AndroidManifest.xml || true
+          grep -n "app_name" android/app/src/main/res/values/strings.xml || true
+          npx cap sync android
+
+      - name: Build the APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Collect the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk trade-app.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trade-app-apk
+          path: trade-app.apk
+
+      - name: Publish the APK on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete apk-latest --yes --cleanup-tag || true
+          gh release create apk-latest trade-app.apk --target "$GITHUB_SHA" --title "إدارة التجارة - ملف APK للأندرويد" --notes "حمّل trade-app.apk وثبّته على الجوال. آخر تحديث: $(date -u +%Y-%m-%d)"
