@@ -209,6 +209,12 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
   #printArea .pt{display:flex;justify-content:space-between;font-size:17px;font-weight:700;border-top:2px solid #000;padding-top:6px;margin-top:4px}
   #printArea .pe{text-align:end;color:#333;font-size:12.5px}
   #printArea .pf{text-align:center;margin-top:18px;font-size:13px;color:#333}
+  #printArea .lbls{display:grid;grid-template-columns:repeat(3,1fr);gap:4mm}
+  #printArea .lb{border:1px dashed #888;padding:2.5mm 3mm;text-align:center;break-inside:avoid;page-break-inside:avoid}
+  #printArea .lb small{display:block;font-size:10.5px;color:#333}
+  #printArea .lb b{display:block;font-size:13px;line-height:1.3;margin:1px 0 2px;overflow-wrap:anywhere}
+  #printArea .lb svg{display:block;width:100%;height:13mm;margin:1px 0}
+  #printArea .lb .num{direction:ltr;font:700 13px/1.2 monospace;letter-spacing:1.5px}
 }
 .tag.inv{background:var(--accent-t);color:var(--accent)}
 .tag.adj{background:var(--warn-t);color:var(--warn)}
@@ -568,8 +574,49 @@ function productRows(){
   return list.map(p => prodRow(p, 'data-act="edit-product" data-id="' + p.id + '"', 'شراء ' + fmt(p.cost) + ' · بيع ' + fmt(p.price) + (state.alt ? ' (' + fmt(altOf(p.price)) + ' ' + CUR[state.cur].alt + ')' : '') + (p.wprice > 0 ? ' · جملة ' + fmt(p.wprice) : '') + (packOf(p) ? ' · كرتون ' + p.pack : ''))).join('');
 }
 const SCAN_ICON = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V5a1 1 0 0 1 1-1h3M17 4h3a1 1 0 0 1 1 1v3M21 16v3a1 1 0 0 1-1 1h-3M7 20H4a1 1 0 0 1-1-1v-3M7 9v6M11 9v6M15 9v6M18 9v6"/></svg>';
+/* ---- own product numbers: EAN-13 labels (prefix 29 = in-store use) that the camera or a hardware scanner reads ---- */
+const EAN_L = ['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'];
+const EAN_P = ['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
+const inv01 = t => t.split('').map(b => b === '1' ? '0' : '1').join('');
+function eanCheck(d12){ let t = 0; for (let i = 0; i < 12; i++) t += Number(d12[i]) * (i % 2 ? 3 : 1); return (10 - t % 10) % 10; }
+function isOwnCode(c){ return /^29\d{11}$/.test(c || '') && eanCheck(c.slice(0, 12)) === Number(c[12]); }
+function nextOwnCode(){
+  let n = 0; state.products.forEach(p => { if (isOwnCode(p.bc)) n = Math.max(n, Number(p.bc.slice(2, 12))); });
+  const d = '29' + String(n + 1).padStart(10, '0'); return d + eanCheck(d);
+}
+function eanSvg(code){
+  const par = EAN_P[Number(code[0])]; let bits = '101';
+  for (let i = 1; i <= 6; i++) { const L = EAN_L[Number(code[i])]; bits += par[i - 1] === 'L' ? L : inv01(L).split('').reverse().join(''); }
+  bits += '01010';
+  for (let i = 7; i <= 12; i++) bits += inv01(EAN_L[Number(code[i])]);
+  bits += '101';
+  let path = '', i = 0; const Q = 9;
+  while (i < bits.length) { if (bits[i] === '1') { let j = i; while (j < bits.length && bits[j] === '1') j++; path += 'M' + (Q + i) + ' 0h' + (j - i) + 'v40h-' + (j - i) + 'z'; i = j; } else i++; }
+  return '<svg viewBox="0 0 ' + (bits.length + Q * 2) + ' 40" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><path d="' + path + '" fill="#000"/></svg>';
+}
+function openLabels(){
+  if (!state.products.length) { toast('أضف منتجات أولاً'); return; }
+  const list = state.products.filter(p => !p.bc || isOwnCode(p.bc)), other = state.products.length - list.length;
+  openSheet('<h3>ملصقات الباركود</h3><p class="hint">لكل منتج رقم خاص به يُطبع على ملصق. ألصقه على المنتج أو الرف، ثم وجّه الكاميرا نحوه عند البيع فيُختار المنتج تلقائياً.</p>'
+    + '<div class="acts" style="margin:0 0 6px"><button type="button" class="lnk" id="lbAll">تحديد الكل / إلغاء</button></div>'
+    + '<div id="lbList">' + list.map(p => '<label class="chk"><input type="checkbox" data-lb="' + esc(p.id) + '" checked><span>' + esc(p.name) + (p.bc ? '' : ' <small>(سيأخذ رقماً جديداً)</small>') + '</span></label>').join('') + '</div>'
+    + (other ? '<p class="hint">' + other + ' منتج له باركود آخر على عبوته فلا يظهر هنا.</p>' : '')
+    + '<div class="acts"><button type="button" class="btn primary" id="lbGo">طباعة الملصقات</button><button type="button" class="btn ghost" id="lbNo">رجوع</button></div>');
+  $('#lbNo').onclick = () => closeSheet();
+  $('#lbAll').onclick = () => { const bs = [...document.querySelectorAll('#lbList input')], on = bs.some(b => !b.checked); bs.forEach(b => { b.checked = on; }); };
+  $('#lbGo').onclick = () => {
+    const ids = [...document.querySelectorAll('#lbList input:checked')].map(x => x.dataset.lb);
+    if (!ids.length) { toast('اختر منتجاً واحداً على الأقل'); return; }
+    if (!guard()) return;
+    const sel = state.products.filter(p => ids.includes(p.id)); let ch = false;
+    sel.forEach(p => { if (!p.bc) { p.bc = nextOwnCode(); ch = true; } });
+    if (ch) { commit(); render(); }
+    closeSheet();
+    doPrint('<div class="lbls">' + sel.map(p => '<div class="lb"><small>' + esc(state.shop || '') + '</small><b>' + esc(p.name) + '</b>' + eanSvg(p.bc) + '<div class="num">' + p.bc + '</div></div>').join('') + '</div>');
+  };
+}
 function viewProducts(){
-  return '<h2 class="h">المنتجات</h2><div class="acts" style="margin:0 0 12px"><input id="q" class="search" style="margin:0;flex:2" type="text" placeholder="ابحث بالاسم أو الباركود" value="' + esc(ui.q) + '" aria-label="بحث"><button type="button" class="iconbtn" style="width:46px;height:46px" data-act="scanq" aria-label="مسح باركود">' + SCAN_ICON + '</button><button type="button" class="btn primary" data-act="add-product">منتج جديد</button></div><div class="chips"><button type="button" class="chip" data-act="count">جرد المخزون</button><button type="button" class="chip" data-act="waste">تسجيل تالف</button><button type="button" class="chip" data-act="prices">تغيير الأسعار</button></div><div id="plist">' + productRows() + '</div>';
+  return '<h2 class="h">المنتجات</h2><div class="acts" style="margin:0 0 12px"><input id="q" class="search" style="margin:0;flex:2" type="text" placeholder="ابحث بالاسم أو الباركود" value="' + esc(ui.q) + '" aria-label="بحث"><button type="button" class="iconbtn" style="width:46px;height:46px" data-act="scanq" aria-label="مسح باركود">' + SCAN_ICON + '</button><button type="button" class="btn primary" data-act="add-product">منتج جديد</button></div><div class="chips"><button type="button" class="chip" data-act="count">جرد المخزون</button><button type="button" class="chip" data-act="waste">تسجيل تالف</button><button type="button" class="chip" data-act="prices">تغيير الأسعار</button><button type="button" class="chip" data-act="labels">ملصقات</button></div><div id="plist">' + productRows() + '</div>';
 }
 function qtyDesc(t){ return t.ct > 0 ? fmt(t.ct, 3) + ' كرتون' : fmt(t.qty, 3) + ' ' + (t.unit || ''); }
 function txRow(t){
@@ -781,7 +828,7 @@ function openProductSheet(id, after, draft){
     + '<div class="two">' + fld('pQty', p ? 'الكمية الحالية' : 'الكمية الأولية', dv('qty', p ? plain(p.qty, 3) : '0')) + fld('pMin', 'حد التنبيه', dv('min', p ? plain(p.min, 3) : '5')) + '</div>'
     + '<div class="two">' + fld('pCost', 'سعر الشراء (للوحدة)', dv('cost', p ? plain(p.cost) : ''), true) + fld('pPrice', 'سعر التجزئة (للوحدة)', dv('price', p ? plain(p.price) : ''), true) + '</div>'
     + '<div class="two">' + fld('pW', 'سعر الجملة (للوحدة، اختياري)', dv('wp', p && p.wprice > 0 ? plain(p.wprice) : ''), true) + fld('pPack', 'وحدات الكرتون (اختياري)', dv('pack', p && p.pack ? String(p.pack) : '')) + '</div>'
-    + '<div class="f"><span>الباركود (اختياري)</span><div class="prow"><input id="pBc" type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="40" aria-label="الباركود" value="' + esc(dv('bc', p ? p.bc : '')) + '"><button type="button" class="btn" data-act="scanfield">مسح</button></div></div>'
+    + '<div class="f"><span>الباركود (اختياري)</span><div class="prow"><input id="pBc" type="text" inputmode="numeric" autocomplete="off" dir="ltr" maxlength="40" aria-label="الباركود" value="' + esc(dv('bc', p ? p.bc : '')) + '"><button type="button" class="btn" data-act="scanfield">مسح</button><button type="button" class="btn" data-act="autocode">رقم تلقائي</button></div></div>'
     + '<label class="f" for="pExp"><span>أقرب تاريخ انتهاء (اختياري)</span><input id="pExp" type="date" value="' + esc(dv('exp', p ? p.exp : '')) + '"></label>'
     + '<p class="hint" id="pHint"></p><p class="err" id="pErr" role="alert"></p>'
     + '<div class="acts"><button class="btn primary" type="submit">حفظ</button>' + (p ? '<button class="btn danger-o" type="button" id="pDel">حذف المنتج</button>' : '<button class="btn ghost" type="button" id="pNo">رجوع</button>') + '</div>' + (p ? '<div class="acts" style="margin-top:8px"><button class="btn" type="button" id="pWaste">تسجيل تالف / منتهي</button></div>' : '') + '</form>');
@@ -1113,10 +1160,14 @@ function receiptText(lines){
 function shopHead(title, ts){
   return '<h1>' + (state.shop ? esc(state.shop) : '&nbsp;') + '</h1><div class="pm">' + esc(title) + ' · ' + dmy(ts) + ' ' + fTime.format(ts) + '</div>';
 }
-const PRINT_CSS = "@page{margin:10mm}html,body{margin:0;background:#fff}#printArea{color:#000;font:14px/1.6 'Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;direction:rtl}#printArea h1{font-size:24px;margin:0 0 2px;text-align:center}#printArea .pm{text-align:center;color:#333;margin-bottom:12px;font-size:13px}#printArea .pk{display:flex;justify-content:space-between;gap:12px;margin:2px 0;font-size:14px}#printArea table{width:100%;border-collapse:collapse;margin:12px 0}#printArea th,#printArea td{border-bottom:1px solid #999;padding:5px 4px;text-align:start;font-size:13.5px}#printArea th{border-bottom:2px solid #000;font-weight:700}#printArea td.n,#printArea th.n{text-align:end;white-space:nowrap;padding-inline:12px}#printArea .pt{display:flex;justify-content:space-between;font-size:17px;font-weight:700;border-top:2px solid #000;padding-top:6px;margin-top:4px}#printArea .pe{text-align:end;color:#333;font-size:12.5px}#printArea .pf{text-align:center;margin-top:18px;font-size:13px;color:#333}";
+function printCss(){   /* the same @media print rules the page uses, for the standalone document sent to the Android print dialog */
+  let out = '@page{margin:10mm}html,body{margin:0;background:#fff}';
+  try { for (const sh of document.styleSheets) for (const r of sh.cssRules) if (r.type === 4 && /print/.test(r.media.mediaText)) for (const q of r.cssRules) if (q.selectorText && q.selectorText.indexOf('#printArea') >= 0 && q.selectorText.indexOf(':not') < 0) out += q.cssText; } catch (e) {}
+  return out + "#printArea{display:block;font-family:'Noto Sans Arabic','Segoe UI',Tahoma,sans-serif}";
+}
 function doPrint(html){
   if (window.AndroidPrint && typeof window.AndroidPrint.print === 'function') {
-    try { window.AndroidPrint.print('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>' + PRINT_CSS + '</style></head><body><div id="printArea">' + html + '</div></' + 'body></html>', (state.shop || 'إدارة التجارة')); return; } catch (e) {}
+    try { window.AndroidPrint.print('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>' + printCss() + '</style></head><body><div id="printArea">' + html + '</div></' + 'body></html>', (state.shop || 'إدارة التجارة')); return; } catch (e) {}
   }
   const a = $('#printArea'); a.innerHTML = html;
   const done = () => { a.innerHTML = ''; window.removeEventListener('afterprint', done); };
@@ -1334,6 +1385,8 @@ document.addEventListener('click', e => {
   else if (a === 'more') { ui.limit += 60; render(); }
   else if (a === 'pick') openPicker(d.for);
   else if (a === 'step') { const el = $(d.for === 'sell' ? '#sQty' : '#bQty'); const n = parseNum(el.value); el.value = plain(Math.max(0, (isNaN(n) ? 0 : n) + Number(d.d)), 3); syncForm(d.for); }
+  else if (a === 'labels') openLabels();
+  else if (a === 'autocode') { const i = $('#pBc'); if (i && !i.value.trim()) i.value = nextOwnCode(); else toast('امسح الخانة أولاً ثم اضغط رقم تلقائي'); }
   else if (a === 'add-product') openProductSheet(null);
   else if (a === 'edit-product') openProductSheet(d.id);
   else if (a === 'unit') { $('#pUnit').value = d.v; }
