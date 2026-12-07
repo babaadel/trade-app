@@ -12,12 +12,9 @@
 <script src="firebase-config.js"></script>
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
 <style>
 /* Plan: ledger-style utility app. One column (max 560px), sticky top bar, bottom tab bar, bottom sheets for forms. Blue accent for actions; green/amber/red only for money and stock state. */
-:root{--bg:#F2F5F4;--surface:#FFFFFF;--ink:#16201C;--muted:#5B6A64;--line:#DCE3E0;--accent:#1D4E89;--on-accent:#FFFFFF;--accent-t:#E4ECF6;--good:#17794D;--good-t:#E1F2E8;--warn:#9A5B08;--warn-t:#FAEED6;--bad:#B8322C;--bad-t:#FBE3E1;--on-bad:#FFFFFF;--font-d:'Cairo',Tahoma,'Segoe UI',sans-serif;--font-b:'IBM Plex Sans Arabic',Tahoma,'Segoe UI',sans-serif}
+:root{--bg:#F2F5F4;--surface:#FFFFFF;--ink:#16201C;--muted:#5B6A64;--line:#DCE3E0;--accent:#1D4E89;--on-accent:#FFFFFF;--accent-t:#E4ECF6;--good:#17794D;--good-t:#E1F2E8;--warn:#9A5B08;--warn-t:#FAEED6;--bad:#B8322C;--bad-t:#FBE3E1;--on-bad:#FFFFFF;--font-d:'Noto Sans Arabic','Segoe UI',Tahoma,'Droid Arabic Naskh',system-ui,sans-serif;--font-b:'Noto Sans Arabic','Segoe UI',Tahoma,'Droid Arabic Naskh',system-ui,sans-serif}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0F1513;--surface:#18211D;--ink:#E7EEEB;--muted:#95A59E;--line:#2B3733;--accent:#7DB0EA;--on-accent:#0B1A2B;--accent-t:#17283C;--good:#5FCB92;--good-t:#13291D;--warn:#E3A54B;--warn-t:#33260F;--bad:#F2847D;--bad-t:#341A18;--on-bad:#1A0B0A}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#0F1513;--surface:#18211D;--ink:#E7EEEB;--muted:#95A59E;--line:#2B3733;--accent:#7DB0EA;--on-accent:#0B1A2B;--accent-t:#17283C;--good:#5FCB92;--good-t:#13291D;--warn:#E3A54B;--warn-t:#33260F;--bad:#F2847D;--bad-t:#341A18;--on-bad:#1A0B0A}
 *{box-sizing:border-box}
@@ -42,6 +39,7 @@ button{cursor:pointer}
 .pill[data-m="cloud"] .dot{background:var(--good)}
 .pill[data-m="saving"] .dot,.pill[data-m="init"] .dot,.pill[data-m="sample"] .dot{background:var(--warn)}
 .pill[data-m="error"] .dot{background:var(--bad)}
+.pill[data-m="offline"] .dot{background:var(--warn)}
 .iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;flex:none}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabs{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line)}
@@ -486,7 +484,7 @@ function persist(){
 function setNet(m){ net.mode = m; updatePill(); }
 function updatePill(){
   const m = state && state.sample ? 'sample' : net.mode;
-  const T = {init: 'جارٍ التحميل…', cloud: 'محفوظ في حسابك', saving: 'جارٍ الحفظ…', local: 'محفوظ على هذا الجهاز فقط', error: 'تعذر الحفظ في الحساب', sample: 'بيانات تجريبية'};
+  const T = {init: 'جارٍ التحميل…', cloud: 'محفوظ في حسابك', saving: 'جارٍ الحفظ…', local: 'محفوظ على هذا الجهاز فقط', error: 'تعذر الحفظ في الحساب', offline: 'بدون إنترنت · محفوظ على الجهاز', sample: 'بيانات تجريبية'};
   $('#pill').dataset.m = m; $('#pillTx').textContent = T[m] || '';
 }
 function isNewer(a, b){ if (a.sample !== b.sample) return !a.sample; return a.updatedAt > b.updatedAt; }
@@ -1430,9 +1428,11 @@ const hasData = () => !state.sample && (state.products.length > 0 || state.tx.le
 
 class CErr extends Error { constructor(code, msg, st){ super(msg || code); this.code = code; this.st = st || 0; } }
 async function jf(url, opt){
-  let r;
-  try { r = await fetch(url, opt); } catch (e) { throw new CErr('NET'); }
-  let j = null; try { j = await r.json(); } catch (e) {}
+  let r, j = null;
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null, tm = ac ? setTimeout(() => ac.abort(), 30000) : 0;   /* weak network: give up after 30 s instead of hanging */
+  try { r = await fetch(url, ac ? Object.assign({}, opt, {signal: ac.signal}) : opt); try { j = await r.json(); } catch (e) {} }
+  catch (e) { throw new CErr('NET'); }
+  finally { clearTimeout(tm); }
   if (!r.ok) {
     const er = (j && j.error) || {}, m = String(er.message || er.status || ''), mm = m.match(/^[A-Z][A-Z_]+(?=[\s:]|$)/);
     throw new CErr(mm ? mm[0] : (er.status || 'HTTP' + r.status), m, r.status);
@@ -1516,7 +1516,7 @@ const uiBusy = () => !$('#scrim').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test((do
 async function fbSync(manual){
   if (!cloudOn() || !cloudIn()) return;
   if (net.syncing) { net.timer = setTimeout(() => fbSync(manual), 400); return; }
-  if (!navigator.onLine) { setNet('error'); return; }
+  if (!navigator.onLine) { setNet('offline'); if (manual) toast(cloudMsg(new CErr('NET'))); return; }
   net.syncing = true; net.dirty = false;
   let retry = 0;
   try {
@@ -1529,6 +1529,7 @@ async function fbSync(manual){
     if (!retry) setNet('cloud');
   } catch (e) {
     if (/TOKEN_EXPIRED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN|USER_DISABLED|INVALID_GRANT_TYPE/.test(e.code)) { CL = {}; clSave(); net.ref = null; gm = 'in'; gateUI(true); toast('انتهت الجلسة، سجّل الدخول من جديد'); }
+    else if (e.code === 'NET') { setNet('offline'); if (manual) toast(cloudMsg(e)); }
     else { net.err = cloudMsg(e); setNet('error'); if (manual) toast(net.err); }
   }
   net.syncing = false; net.ready = true;
@@ -1630,16 +1631,17 @@ function acctWire(){
   const s = $('#clStatus'); if (!s) return;
   const when = CL.last ? new Date(CL.last) : null, hm = when ? String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0') : '';
   const unsynced = (state.updatedAt || 0) > (CL.pushed || 0) && hasData();
-  s.textContent = net.mode === 'error' ? (net.err || 'تعذّرت المزامنة') : unsynced ? 'بانتظار المزامنة' : 'متزامن' + (hm ? ' · آخر مزامنة ' + hm : '');
+  s.textContent = net.mode === 'offline' ? 'بدون إنترنت — ' + (unsynced ? 'ستُرفع تغييراتك عند عودة الاتصال' : 'كل شيء محفوظ على الجهاز') : net.mode === 'error' ? (net.err || 'تعذّرت المزامنة') : unsynced ? 'بانتظار المزامنة' : 'متزامن' + (hm ? ' · آخر مزامنة ' + hm : '');
   $('#clNow').onclick = async () => { $('#clNow').disabled = true; net.err = ''; await fbSync(true); $('#clNow').disabled = false; acctWire(); if (net.mode !== 'error') toast('تمت المزامنة'); };
   $('#clOut').onclick = () => cloudSignOut();
 }
 window.addEventListener('online', () => { if (cloudIn()) fbSync(); });
+window.addEventListener('offline', () => { if (cloudIn() && net.ref) setNet('offline'); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && cloudIn()) fbSync(); });
 setInterval(() => { if (!document.hidden && cloudIn()) fbSync(); }, 90000);
 
 boot();
 </script>
-<script>if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });</script>
+<script>if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.addEventListener('message', ev => { if (ev.data && ev.data.t === 'updated' && typeof toast === 'function') toast('تم تحديث التطبيق. أغلقه وافتحه من جديد لتظهر النسخة الجديدة'); }); window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js').catch(() => {}); });</script>
 </body>
 </html>
