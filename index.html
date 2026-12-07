@@ -184,6 +184,16 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
 .rrow .t{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
 .rrow small{color:var(--muted);font-size:12.5px}
 .orow .colh{display:block;min-height:0;text-align:center;font-size:12px;color:var(--muted);border:0;background:none}
+#gate{position:fixed;inset:0;z-index:30;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch}
+.gin{max-width:400px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;justify-content:center;padding:24px 20px}
+.glogo{width:76px;height:76px;border-radius:20px;display:block;margin:0 auto 10px;box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.gin h1{font:800 28px var(--font-d);text-align:center;margin:0;color:var(--accent)}
+.gsub{text-align:center;color:var(--muted);margin:2px 0 20px}
+.gcard{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px}
+.gcard h2{margin:0 0 12px;font:800 18px var(--font-d)}
+.gmsg{margin:0 0 12px;padding:9px 12px;border-radius:10px;font-size:14px;background:var(--bad-t);color:var(--bad)}
+.gmsg.ok{background:var(--good-t);color:var(--good)}
+.glinks{display:flex;justify-content:space-between;gap:10px;margin-top:14px;flex-wrap:wrap}
 #printArea{display:none}
 @media print{
   @page{margin:10mm}
@@ -216,6 +226,7 @@ a.btn{display:inline-flex;align-items:center;justify-content:center;text-decorat
   <button type="button" data-act="tab" data-tab="log"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>السجل</button>
 </div></nav>
 
+<div id="gate" hidden></div>
 <div id="printArea" aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="scrim" id="scrim" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
@@ -471,14 +482,6 @@ function persist(){
   saveLocal();
   if (net.ref && !state.sample) { net.dirty = true; setNet('saving'); clearTimeout(net.timer); net.timer = setTimeout(flush, 600); }
 }
-async function flush(){
-  if (net.busy) { net.timer = setTimeout(flush, 300); return; }
-  if (!net.dirty || !net.ref) return;
-  net.busy = true; net.dirty = false;
-  try { await net.ref.set(JSON.parse(JSON.stringify(state))); if (!net.dirty) setNet('cloud'); }
-  catch (e) { net.dirty = true; setNet('error'); }
-  net.busy = false;
-}
 function setNet(m){ net.mode = m; updatePill(); }
 function updatePill(){
   const m = state && state.sample ? 'sample' : net.mode;
@@ -507,12 +510,8 @@ async function initCloud(isLate){
 function boot(){
   const s = loadLocal();
   state = s ? (s.sample && num(s.v) < 4 ? sampleState() : normalize(s)) : sampleState();
-  render();
-  if (typeof claude === 'undefined' || !claude || !claude.use) { net.ready = true; setNet('local'); return; }
-  let finished = false;
-  const done = () => { if (finished) return; finished = true; net.ready = true; if (net.mode === 'init') setNet('local'); };
-  initCloud(() => finished).then(done, done);
-  setTimeout(done, 10000);
+  render(); gateUI(true);
+  if (cloudOn() && cloudIn()) fbStart(); else { net.ready = true; setNet('local'); }
 }
 function guard(){ if (!net.ready) { toast('جارٍ تجهيز الحفظ… حاول بعد لحظات'); return false; } return true; }
 
@@ -1038,7 +1037,7 @@ async function openScanner(onCode, onCancel){
 }
 
 function openSettings(){
-  openSheet('<h3>الإعدادات</h3><label class="f" for="setShop"><span>اسم المؤسسة (يظهر في الرسائل والفواتير المطبوعة)</span><input id="setShop" type="text" maxlength="40" value="' + esc(state.shop) + '"></label><h4 style="margin-top:4px">العملة</h4><div class="seg" role="group" aria-label="العملة"><button type="button" data-act="curmode" data-v="new" aria-pressed="' + (state.cur === 'new') + '">أوقية جديدة</button><button type="button" data-act="curmode" data-v="old" aria-pressed="' + (state.cur === 'old') + '">أوقية قديمة</button></div>'
+  openSheet('<h3>الإعدادات</h3>' + acctCard() + '<label class="f" for="setShop"><span>اسم المؤسسة (يظهر في الرسائل والفواتير المطبوعة)</span><input id="setShop" type="text" maxlength="40" value="' + esc(state.shop) + '"></label><h4 style="margin-top:4px">العملة</h4><div class="seg" role="group" aria-label="العملة"><button type="button" data-act="curmode" data-v="new" aria-pressed="' + (state.cur === 'new') + '">أوقية جديدة</button><button type="button" data-act="curmode" data-v="old" aria-pressed="' + (state.cur === 'old') + '">أوقية قديمة</button></div>'
     + '<label class="chk" for="setAlt"><input type="checkbox" id="setAlt"' + (state.alt ? ' checked' : '') + '><span>أظهر القيمة بالعملة الأخرى تحت الأسعار والمبالغ</span></label><p class="hint" style="margin-top:-4px">الأوقية الجديدة = 10 أوقيات قديمة.</p>'
     + '<div class="two"><label class="f" for="setLate"><span>الدين المتأخر بعد (أيام)</span><input id="setLate" type="text" inputmode="numeric" value="' + state.lateDays + '"></label>'
     + '<label class="f" for="setExp"><span>تنبيه الصلاحية قبل (أيام)</span><input id="setExp" type="text" inputmode="numeric" value="' + state.expDays + '"></label></div><p class="hint">اكتب 0 في «الدين المتأخر» لإيقاف تنبيه الديون المتأخرة.</p>'
@@ -1046,7 +1045,7 @@ function openSettings(){
     + '<textarea id="bk" rows="5" spellcheck="false" dir="ltr" aria-label="النسخة الاحتياطية"></textarea><p class="err" id="bkErr" role="alert"></p>'
     + '<div class="acts"><button type="button" class="btn primary" id="bkCopy">نسخ</button><button type="button" class="btn ghost" id="bkRestore">استعادة من النص</button></div>'
     + '<div class="acts"><button type="button" class="btn danger-o" id="wipe">مسح كل البيانات</button><button type="button" class="btn ghost" id="setDone">تم</button></div>');
-  $('#bk').value = JSON.stringify(state);
+  $('#bk').value = JSON.stringify(state); acctWire();
   $('#setAlt').onchange = e => { if (!guard()) { e.target.checked = state.alt; return; } state.alt = e.target.checked; commit(); render(); };
   $('#setLate').onchange = e => { const n = parseNum(e.target.value); if (!(n >= 0 && n <= 365) || !guard()) return; state.lateDays = Math.round(n); commit(); render(); };
   $('#setShop').onchange = e => { if (!guard()) return; state.shop = e.target.value.trim().slice(0, 40); commit(); render(); };
@@ -1413,6 +1412,230 @@ document.addEventListener('submit', e => {
 $('#btnSet').onclick = openSettings;
 $('#scrim').addEventListener('click', e => { if (e.target.id === 'scrim') closeSheet(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#scrim').hidden) closeSheet(); });
+
+/* ============ Firebase: login + cloud sync (standalone version only) ============
+   Data lives in Firestore: trade/{uid} (settings + products, JSON string) and
+   trade/{uid}/tx/{week} (that week's transactions, JSON string) so no document nears 1 MiB.
+   Put the apiKey and projectId of your Firebase project in FB. Leave them empty to run on this device only. */
+const FB = {apiKey: 'AIzaSyDjeLoB6kh0aLNPRyZ7NNn2Y91Nxa5wQW0', projectId: 'ghanamys'};
+const FB_URL = {auth: 'https://identitytoolkit.googleapis.com', token: 'https://securetoken.googleapis.com', fs: 'https://firestore.googleapis.com'};
+const CLK = 'tijara_cloud', LEK = 'tijara_email', OWK = 'tijara_owner';
+let CL = {};   /* {email, uid, rt, tok, exp, pushed, last} */
+try { CL = JSON.parse(localStorage.getItem(CLK)) || {}; } catch (e) {}
+const clSave = () => { try { localStorage.setItem(CLK, JSON.stringify(CL)); } catch (e) {} };
+const cloudOn = () => !!(FB.apiKey && FB.projectId);
+const cloudIn = () => !!(CL.uid && CL.rt);
+const hasData = () => !state.sample && (state.products.length > 0 || state.tx.length > 0);
+
+class CErr extends Error { constructor(code, msg, st){ super(msg || code); this.code = code; this.st = st || 0; } }
+async function jf(url, opt){
+  let r;
+  try { r = await fetch(url, opt); } catch (e) { throw new CErr('NET'); }
+  let j = null; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    const er = (j && j.error) || {}, m = String(er.message || er.status || ''), mm = m.match(/^[A-Z][A-Z_]+(?=[\s:]|$)/);
+    throw new CErr(mm ? mm[0] : (er.status || 'HTTP' + r.status), m, r.status);
+  }
+  return j || {};
+}
+function cloudMsg(e){
+  const c = e.code || '', m = e.message || '';
+  if (c === 'NET') return 'لا يوجد اتصال بالإنترنت';
+  if (/INVALID_LOGIN_CREDENTIALS|EMAIL_NOT_FOUND|INVALID_PASSWORD/.test(c)) return 'البريد أو كلمة السر غير صحيحة';
+  if (c === 'EMAIL_EXISTS') return 'هذا البريد مسجّل من قبل، اضغط «تسجيل الدخول»';
+  if (c === 'WEAK_PASSWORD') return 'كلمة السر قصيرة (6 أحرف على الأقل)';
+  if (/INVALID_EMAIL|MISSING_EMAIL/.test(c)) return 'البريد الإلكتروني غير صحيح';
+  if (/OPERATION_NOT_ALLOWED|ADMIN_ONLY_OPERATION/.test(c)) return 'فعّل «البريد وكلمة السر» في Authentication داخل Firebase';
+  if (c === 'TOO_MANY_ATTEMPTS_TRY_LATER') return 'محاولات كثيرة، انتظر قليلاً ثم أعد المحاولة';
+  if (/API key|referer/i.test(m) || c === 'API_KEY_INVALID') return 'مفتاح Firebase غير صالح لهذا الموقع. راجع قيود المفتاح';
+  if (/does not exist/i.test(m)) return 'أنشئ قاعدة Firestore داخل مشروعك في Firebase';
+  if (e.st === 403 || c === 'PERMISSION_DENIED') return 'قواعد Firestore تمنع الحفظ. أضف قاعدة المجموعة trade';
+  if (c === 'BADDATA') return 'بيانات السحابة غير صالحة';
+  return 'تعذّرت المزامنة (' + (c || '?') + ')';
+}
+async function cloudToken(){
+  if (CL.tok && Date.now() < CL.exp) return CL.tok;
+  const j = await jf(FB_URL.token + '/v1/token?key=' + encodeURIComponent(FB.apiKey), {method: 'POST', headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(CL.rt)});
+  CL.tok = j.id_token; CL.rt = j.refresh_token || CL.rt; CL.exp = Date.now() + (Number(j.expires_in) || 3600) * 1000 - 60000; clSave();
+  return CL.tok;
+}
+async function authed(fn){
+  try { return await fn(await cloudToken()); }
+  catch (e) { if (e.st !== 401) throw e; CL.exp = 0; return await fn(await cloudToken()); }
+}
+const docBase = () => FB_URL.fs + '/v1/projects/' + encodeURIComponent(FB.projectId) + '/databases/(default)/documents/trade/' + encodeURIComponent(CL.uid);
+const hdr = (tk, body) => Object.assign({Authorization: 'Bearer ' + tk}, body ? {'Content-Type': 'application/json'} : {});
+function hash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return s.length + ':' + h; }
+function weekKey(ts){
+  const d = new Date(ts); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function weekGroups(list){ const g = {}; for (const t of list) (g[weekKey(t.ts)] || (g[weekKey(t.ts)] = [])).push(t); return g; }
+
+async function fsGetMain(){
+  try {
+    const j = await authed(tk => jf(docBase(), {headers: hdr(tk)})), f = j.fields || {};
+    return {u: Number(f.updatedAt && f.updatedAt.integerValue) || 0, meta: (f.meta && f.meta.stringValue) || ''};
+  } catch (e) { if (e.st === 404 && !/does not exist/i.test(e.message)) return null; throw e; }
+}
+async function fsListWeeks(){
+  const out = []; let tok = '';
+  do {
+    const j = await authed(tk => jf(docBase() + '/tx?pageSize=300' + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''), {headers: hdr(tk)}));
+    for (const d of (j.documents || [])) { const f = d.fields || {}; out.push({key: String(d.name).split('/').pop(), data: (f.data && f.data.stringValue) || '[]'}); }
+    tok = j.nextPageToken || '';
+  } while (tok);
+  return out;
+}
+const fsPutWeek = (key, json, n) => authed(tk => jf(docBase() + '/tx/' + encodeURIComponent(key), {method: 'PATCH', headers: hdr(tk, 1), body: JSON.stringify({fields: {data: {stringValue: json}, n: {integerValue: String(n)}}})}));
+const fsPutMain = (meta, u) => authed(tk => jf(docBase(), {method: 'PATCH', headers: hdr(tk, 1), body: JSON.stringify({fields: {meta: {stringValue: meta}, updatedAt: {integerValue: String(u)}}})}));
+
+net.sent = {}; net.syncing = false; net.last = 0;
+async function fbPush(){
+  const snap = JSON.parse(JSON.stringify(state)), u = snap.updatedAt || Date.now();
+  const g = weekGroups(snap.tx), keys = Object.keys(g).concat(Object.keys(net.sent).filter(k => !(k in g))), jobs = [];
+  for (const k of keys) { const json = JSON.stringify(g[k] || []), h = hash(json); if (net.sent[k] !== h) jobs.push([k, json, h, (g[k] || []).length]); }
+  for (let i = 0; i < jobs.length; i += 4) await Promise.all(jobs.slice(i, i + 4).map(async ([k, json, h, n]) => { await fsPutWeek(k, json, n); net.sent[k] = h; }));
+  const meta = Object.assign({}, snap); delete meta.tx; meta.sample = false;
+  await fsPutMain(JSON.stringify(meta), u);
+  CL.pushed = u; CL.last = Date.now(); clSave();
+}
+async function fbPull(R){
+  const weeks = await fsListWeeks(), tx = [];
+  for (const w of weeks) { let a; try { a = JSON.parse(w.data); } catch (e) { throw new CErr('BADDATA'); } if (!Array.isArray(a)) throw new CErr('BADDATA'); tx.push(...a); }
+  let meta; try { meta = JSON.parse(R.meta); } catch (e) { throw new CErr('BADDATA'); }
+  if (!meta || typeof meta !== 'object') throw new CErr('BADDATA');
+  meta.tx = tx; meta.updatedAt = R.u; meta.sample = false;
+  state = normalize(meta); state.updatedAt = R.u; ui.cart = []; saveLocal();
+  net.sent = {}; const g = weekGroups(state.tx); for (const k of Object.keys(g)) net.sent[k] = hash(JSON.stringify(g[k]));
+  CL.pushed = R.u; CL.last = Date.now(); clSave();
+  render();
+}
+const uiBusy = () => !$('#scrim').hidden || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '');
+async function fbSync(manual){
+  if (!cloudOn() || !cloudIn()) return;
+  if (net.syncing) { net.timer = setTimeout(() => fbSync(manual), 400); return; }
+  if (!navigator.onLine) { setNet('error'); return; }
+  net.syncing = true; net.dirty = false;
+  let retry = 0;
+  try {
+    const R = await fsGetMain(), L = state.updatedAt || 0, has = hasData(), P = CL.pushed || 0;
+    if (!R) { if (has) await fbPush(); }
+    else if (R.u === P) { if (has && L > P) await fbPush(); }
+    else if (!(has && L > P)) { if (uiBusy() && !manual) retry = 4000; else await fbPull(R); }
+    else if (uiBusy() && !manual) retry = 4000;
+    else { net.syncing = false; fbConflict(R); return; }
+    if (!retry) setNet('cloud');
+  } catch (e) {
+    if (/TOKEN_EXPIRED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN|USER_DISABLED|INVALID_GRANT_TYPE/.test(e.code)) { CL = {}; clSave(); net.ref = null; gm = 'in'; gateUI(true); toast('انتهت الجلسة، سجّل الدخول من جديد'); }
+    else { net.err = cloudMsg(e); setNet('error'); if (manual) toast(net.err); }
+  }
+  net.syncing = false; net.ready = true;
+  if (retry || net.dirty) { net.dirty = true; clearTimeout(net.timer); net.timer = setTimeout(() => fbSync(), retry || 600); }
+}
+function fbConflict(R){
+  openSheet('<h3>اختلاف بين هذا الجهاز والسحابة</h3><p class="hint" style="font-size:15px">تغيّرت البيانات في السحابة وعلى هذا الجهاز معاً. أي نسخة تريد الاحتفاظ بها؟ النسخة الأخرى تُستبدل.</p>'
+    + '<div class="col"><button type="button" class="btn primary" id="cfCloud">نسخة السحابة (' + fmt(0, 0) + '…)</button><button type="button" class="btn" id="cfLocal">نسخة هذا الجهاز</button></div>');
+  $('#cfCloud').textContent = 'نسخة السحابة';
+  $('#cfCloud').onclick = async () => { closeSheet(); net.syncing = true; try { await fbPull(R); setNet('cloud'); toast('تم أخذ نسخة السحابة'); } catch (e) { toast(cloudMsg(e)); } net.syncing = false; };
+  $('#cfLocal').onclick = async () => { closeSheet(); net.syncing = true; try { state.updatedAt = Date.now(); saveLocal(); await fbPush(); setNet('cloud'); toast('تم رفع نسخة هذا الجهاز'); } catch (e) { toast(cloudMsg(e)); setNet('error'); } net.syncing = false; };
+}
+function fbStart(){
+  net.ref = {}; net.ready = false; setNet('saving');
+  const done = () => { net.ready = true; };
+  fbSync(true).then(done, done); setTimeout(done, 10000);
+}
+function flush(){ return fbSync(); }
+
+/* ---- sign in / sign up / reset ---- */
+async function cloudAuth(kind, email, pw){
+  const j = await jf(FB_URL.auth + '/v1/accounts:' + kind + '?key=' + encodeURIComponent(FB.apiKey), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({email, password: pw, returnSecureToken: true})});
+  const owner = (() => { try { return localStorage.getItem(OWK) || ''; } catch (e) { return ''; } })();
+  if (owner && owner !== j.localId && hasData()) {   /* data of another account on this device: keep a private copy, never upload it */
+    try { localStorage.setItem('tijara-backup-' + owner, JSON.stringify(state)); } catch (e) {}
+    state = sampleState(); saveLocal();
+  }
+  CL = {email, uid: j.localId, rt: j.refreshToken, tok: j.idToken, exp: Date.now() + (Number(j.expiresIn) || 3600) * 1000 - 60000, pushed: 0, last: 0};
+  clSave(); try { localStorage.setItem(OWK, j.localId); } catch (e) {}
+  gateUI(); render(); window.scrollTo(0, 0); fbStart();
+}
+let gm = 'in', gBusy = false;   /* in | up | reset */
+function gateBuild(){
+  const g = $('#gate'), old = $('#gEmail');
+  let em = old ? old.value : ''; if (!em) { try { em = localStorage.getItem(LEK) || ''; } catch (e) {} }
+  const up = gm === 'up', rs = gm === 'reset';
+  g.innerHTML = '<div class="gin"><img class="glogo" src="icon-192.png" alt="" width="76" height="76"><h1>إدارة التجارة</h1><p class="gsub">مخزونك ومبيعاتك وديونك في مكان واحد</p>'
+    + '<form class="gcard" id="gForm" novalidate><h2>' + (rs ? 'استعادة كلمة السر' : up ? 'إنشاء حساب جديد' : 'تسجيل الدخول') + '</h2>'
+    + (rs ? '<p class="hint">اكتب بريدك وسنرسل لك رابطاً لتعيين كلمة سر جديدة.</p>' : '')
+    + '<label class="f" for="gEmail"><span>البريد الإلكتروني</span><input type="email" id="gEmail" dir="ltr" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" value="' + esc(em) + '"></label>'
+    + (rs ? '' : '<label class="f" for="gPass"><span>كلمة السر</span><input type="password" id="gPass" dir="ltr" autocomplete="' + (up ? 'new-password' : 'current-password') + '"></label>')
+    + (up ? '<label class="f" for="gPass2"><span>أعد كتابة كلمة السر</span><input type="password" id="gPass2" dir="ltr" autocomplete="new-password"></label>' : '')
+    + '<p class="gmsg" id="gMsg" role="alert" hidden></p><button class="btn primary block" id="gGo" type="submit">' + (rs ? 'إرسال رابط الاستعادة' : up ? 'إنشاء الحساب' : 'دخول') + '</button></form>'
+    + '<div class="glinks">' + (gm === 'in' ? '<button type="button" class="lnk" data-act="gMode" data-v="up">إنشاء حساب جديد</button><button type="button" class="lnk" data-act="gMode" data-v="reset">نسيت كلمة السر؟</button>' : '<button type="button" class="lnk" data-act="gMode" data-v="in">لدي حساب · تسجيل الدخول</button>') + '</div></div>';
+}
+function gateUI(rebuild){
+  const g = $('#gate'); if (!g) return;
+  const need = cloudOn() && !cloudIn();
+  g.hidden = !need;
+  document.querySelectorAll('header.top, #view, nav.tabs').forEach(el => { el.inert = need; });
+  if (need) document.body.style.overflow = '';
+  if (!need) { g.innerHTML = ''; return; }
+  if (rebuild || !g.firstChild) gateBuild();
+}
+function gSay(m, ok){ const e = $('#gMsg'); if (!e) return; e.textContent = m || ''; e.hidden = !m; e.classList.toggle('ok', !!ok); }
+async function gSubmit(){
+  if (gBusy) return;
+  const email = ($('#gEmail').value || '').trim(), pw = $('#gPass') ? $('#gPass').value : '', pw2 = $('#gPass2') ? $('#gPass2').value : '';
+  gSay('');
+  if (!email) return gSay('اكتب بريدك الإلكتروني');
+  if (gm !== 'reset') {
+    if (!pw) return gSay('اكتب كلمة السر');
+    if (gm === 'up') { if (pw.length < 6) return gSay(cloudMsg(new CErr('WEAK_PASSWORD'))); if (pw !== pw2) return gSay('كلمتا السر غير متطابقتين'); }
+  }
+  const btn = $('#gGo'), lbl = btn.textContent;
+  gBusy = true; btn.disabled = true; btn.textContent = 'جارٍ المعالجة…';
+  try {
+    if (gm === 'reset') {
+      await jf(FB_URL.auth + '/v1/accounts:sendOobCode?key=' + encodeURIComponent(FB.apiKey), {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({requestType: 'PASSWORD_RESET', email})});
+      gSay('إن كان البريد مسجّلاً فقد أُرسل إليه رابط الاستعادة. تفقّد الوارد والرسائل غير المرغوبة.', true);
+    } else {
+      try { localStorage.setItem(LEK, email); } catch (e) {}
+      await cloudAuth(gm === 'up' ? 'signUp' : 'signInWithPassword', email, pw);
+    }
+  } catch (e) {
+    gSay(gm === 'reset' && e.code === 'EMAIL_NOT_FOUND' ? 'لا يوجد حساب بهذا البريد' : cloudMsg(e));
+  } finally { gBusy = false; const b = $('#gGo'); if (b) { b.disabled = false; b.textContent = lbl; } }
+}
+$('#gate').addEventListener('submit', e => { e.preventDefault(); gSubmit(); });
+$('#gate').addEventListener('click', e => { const b = e.target.closest('[data-act="gMode"]'); if (b) { gm = b.dataset.v; gateUI(true); } });
+
+async function cloudSignOut(){
+  closeSheet();
+  if (net.ref && (state.updatedAt || 0) > (CL.pushed || 0) && hasData()) {   /* unsynced changes: try once before leaving */
+    let okp = false; try { if (navigator.onLine) { await fbSync(true); okp = (state.updatedAt || 0) <= (CL.pushed || 0); } } catch (e) {}
+    if (!okp && !await ask('تغييرات غير محفوظة في الحساب', 'لم تُرفع بعض تغييراتك إلى السحابة (لا يوجد اتصال أو حدث خطأ). إن خرجت الآن ضاعت. هل تخرج؟', 'خروج وتجاهل', true)) return;
+  }
+  clearTimeout(net.timer); net.ref = null; net.sent = {}; CL = {}; clSave();
+  try { localStorage.removeItem(OWK); } catch (e) {}
+  state = sampleState(); saveLocal(); ui.tab = 'home'; ui.cart = []; ui.sell = newSell(); ui.buy = newBuy();
+  gm = 'in'; gateUI(true); render();
+}
+function acctCard(){
+  if (!cloudOn() || !cloudIn()) return '';
+  return '<div class="card" style="margin-bottom:12px"><div class="hint" dir="ltr" style="text-align:start;margin:0 0 6px">' + esc(CL.email || '') + '</div><div id="clStatus" style="margin-bottom:10px;font-weight:600"></div>'
+    + '<div class="acts"><button type="button" class="btn primary" id="clNow">مزامنة الآن</button><button type="button" class="btn" id="clOut">تسجيل الخروج</button></div></div>';
+}
+function acctWire(){
+  const s = $('#clStatus'); if (!s) return;
+  const when = CL.last ? new Date(CL.last) : null, hm = when ? String(when.getHours()).padStart(2, '0') + ':' + String(when.getMinutes()).padStart(2, '0') : '';
+  const unsynced = (state.updatedAt || 0) > (CL.pushed || 0) && hasData();
+  s.textContent = net.mode === 'error' ? (net.err || 'تعذّرت المزامنة') : unsynced ? 'بانتظار المزامنة' : 'متزامن' + (hm ? ' · آخر مزامنة ' + hm : '');
+  $('#clNow').onclick = async () => { $('#clNow').disabled = true; net.err = ''; await fbSync(true); $('#clNow').disabled = false; acctWire(); if (net.mode !== 'error') toast('تمت المزامنة'); };
+  $('#clOut').onclick = () => cloudSignOut();
+}
+window.addEventListener('online', () => { if (cloudIn()) fbSync(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && cloudIn()) fbSync(); });
+setInterval(() => { if (!document.hidden && cloudIn()) fbSync(); }, 90000);
 
 boot();
 </script>
