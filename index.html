@@ -1128,7 +1128,11 @@ function receiptText(lines){
 function shopHead(title, ts){
   return '<h1>' + (state.shop ? esc(state.shop) : '&nbsp;') + '</h1><div class="pm">' + esc(title) + ' · ' + dmy(ts) + ' ' + fTime.format(ts) + '</div>';
 }
+const PRINT_CSS = "@page{margin:10mm}html,body{margin:0;background:#fff}#printArea{color:#000;font:14px/1.6 'Noto Sans Arabic','Segoe UI',Tahoma,sans-serif;direction:rtl}#printArea h1{font-size:24px;margin:0 0 2px;text-align:center}#printArea .pm{text-align:center;color:#333;margin-bottom:12px;font-size:13px}#printArea .pk{display:flex;justify-content:space-between;gap:12px;margin:2px 0;font-size:14px}#printArea table{width:100%;border-collapse:collapse;margin:12px 0}#printArea th,#printArea td{border-bottom:1px solid #999;padding:5px 4px;text-align:start;font-size:13.5px}#printArea th{border-bottom:2px solid #000;font-weight:700}#printArea td.n,#printArea th.n{text-align:end;white-space:nowrap;padding-inline:12px}#printArea .pt{display:flex;justify-content:space-between;font-size:17px;font-weight:700;border-top:2px solid #000;padding-top:6px;margin-top:4px}#printArea .pe{text-align:end;color:#333;font-size:12.5px}#printArea .pf{text-align:center;margin-top:18px;font-size:13px;color:#333}";
 function doPrint(html){
+  if (window.AndroidPrint && typeof window.AndroidPrint.print === 'function') {
+    try { window.AndroidPrint.print('<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><style>' + PRINT_CSS + '</style></head><body><div id="printArea">' + html + '</div></' + 'body></html>', (state.shop || 'إدارة التجارة')); return; } catch (e) {}
+  }
   const a = $('#printArea'); a.innerHTML = html;
   const done = () => { a.innerHTML = ''; window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done);

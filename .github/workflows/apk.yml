@@ -45,6 +45,9 @@ jobs:
           npx cap init Trade com.babaadel.trade --web-dir www
           npx cap add android
           cp -r apk-assets/res/. android/app/src/main/res/
+          MA=$(find android/app/src/main/java -name MainActivity.java | head -1)
+          echo "MainActivity at $MA"
+          cp apk-assets/MainActivity.java "$MA"
           sed -i 's|<string name="app_name">.*</string>|<string name="app_name">إدارة التجارة</string>|; s|<string name="title_activity_main">.*</string>|<string name="title_activity_main">إدارة التجارة</string>|' android/app/src/main/res/values/strings.xml
           sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|&\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />|' android/app/src/main/AndroidManifest.xml
           grep -n "CAMERA" android/app/src/main/AndroidManifest.xml || true
