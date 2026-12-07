@@ -10,20 +10,30 @@
 - إن تغيّرت البيانات على جهازين معاً يسأل التطبيق أي نسخة تُحفظ.
 - البيانات التي كانت على الجهاز قبل أول دخول تُرفع إلى الحساب الأول.
 
-## إعداد Firebase (مرة واحدة)
-1. في Authentication فعّل طريقة «البريد وكلمة السر».
-2. في Firestore ضع القواعد:
+## إعداد Firebase (مشروع خاص بهذا التطبيق، مرة واحدة)
+بدون إعداد يعمل التطبيق على الجهاز فقط بدون حساب.
+1. في console.firebase.google.com أنشئ مشروعاً جديداً باسم يخص التجارة.
+2. أضف تطبيق ويب (</>) وانسخ `apiKey` و `projectId`.
+3. في Authentication فعّل «البريد وكلمة السر».
+4. في Firestore Database أنشئ قاعدة بيانات ثم ضع في Rules:
 ```
-match /trade/{uid} {
-  allow read, write: if request.auth != null && request.auth.uid == uid;
-}
-match /trade/{uid}/{document=**} {
-  allow read, write: if request.auth != null && request.auth.uid == uid;
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /trade/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /trade/{uid}/{document=**} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
 }
 ```
-3. المشروع الحالي يُحدَّد في أعلى كود الدخول داخل `index.html` (الثابت `FB`) ويمكن تغييره.
+5. ضع القيمتين في ملف `firebase-config.js` ثم احفظ (Commit).
+6. إن ظهر خطأ عن المفتاح عند الدخول أضف `babaadel.github.io/*` إلى المواقع المسموحة للمفتاح.
 
 ## الملفات
 - `index.html`: التطبيق كاملاً في ملف واحد.
 - `manifest.json` و `icon-*.png`: لتثبيته كتطبيق.
+- `firebase-config.js`: إعدادات مشروع Firebase (فارغ حتى تضع مشروعك).
 - `sw.js`: للعمل بدون إنترنت.

@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="التجارة">
 <link rel="manifest" href="manifest.json">
+<script src="firebase-config.js"></script>
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -1417,7 +1418,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#scrim
    Data lives in Firestore: trade/{uid} (settings + products, JSON string) and
    trade/{uid}/tx/{week} (that week's transactions, JSON string) so no document nears 1 MiB.
    Put the apiKey and projectId of your Firebase project in FB. Leave them empty to run on this device only. */
-const FB = {apiKey: 'AIzaSyDjeLoB6kh0aLNPRyZ7NNn2Y91Nxa5wQW0', projectId: 'ghanamys'};
+const FB = Object.assign({apiKey: '', projectId: ''}, window.FIREBASE_CONFIG || {});
 const FB_URL = {auth: 'https://identitytoolkit.googleapis.com', token: 'https://securetoken.googleapis.com', fs: 'https://firestore.googleapis.com'};
 const CLK = 'tijara_cloud', LEK = 'tijara_email', OWK = 'tijara_owner';
 let CL = {};   /* {email, uid, rt, tok, exp, pushed, last} */
