@@ -1,7 +1,6 @@
-/* إعدادات مشروع Firebase الخاص بتطبيق التجارة.
-   اتركها فارغة ليعمل التطبيق على الجهاز فقط بدون حساب.
-   بعد إنشاء مشروعك الجديد ضع هنا القيمتين: apiKey و projectId */
+/* إعدادات مشروع Firebase الخاص بتطبيق التجارة (مشروع trade-a).
+   لتعطيل الدخول والمزامنة اترك القيمتين فارغتين فيعمل التطبيق على الجهاز فقط. */
 window.FIREBASE_CONFIG = {
-  apiKey: '',
-  projectId: ''
+  apiKey: 'AIzaSyCQL6ZZEquFNZ9iLVWz0EjsShS1Kd0_ljs',
+  projectId: 'trade-a'
 };
